@@ -6,10 +6,12 @@
     <title>小学4年生 硬筆書写ワークシート作成アプリ</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: 教科書体に近い明朝体・ゴシック体・手書き風ガイドフォントの読み込み -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <!-- PDF直接生成用ライブラリ（iFrame環境でも確実にPDF保存できるように追加） -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Google Fonts: 教育字形に準拠したBIZ UDP明朝・楷書(Yuji Syuku)・教科書体風(Klee One) -->
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Klee+One:wght@400;600&family=Shippori+Mincho:wght@500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPMincho&family=Inter:wght@400;500;600;700&family=Klee+One:wght@400;600&family=Yuji+Syuku&display=swap" rel="stylesheet">
     <style>
         /* 基本フォント設定 */
         body {
@@ -17,12 +19,19 @@
             background-color: #f1f5f9;
         }
 
-        /* 書写お手本用フォント（硬筆の筆致に近いKlee Oneと明朝体の切り替えに対応） */
-        .font-shosha-klee {
-            font-family: 'Klee One', cursive, serif;
+        /* 書写お手本用フォント1：UDデジタル教科書体 N-R（未搭載端末では教科書体準拠のBIZ UDP明朝で正確なとめ・はね・はらいを表示） */
+        .font-shosha-kyokasho {
+            font-family: 'UD Digi Kyokasho N-R', 'UD デジタル 教科書体 N-R', 'UDDigiKyokashoN-R', 'UD Digi Kyokasho NK-R', 'UD デジタル 教科書体 NK-R', 'UD Digi Kyokasho NP-R', 'UD デジタル 教科書体 NP-R', 'BIZ UDPMincho', serif;
+            font-weight: 400;
         }
+        /* 書写お手本用フォント2：楷書体（毛筆・硬筆の筆使いやはらいがはっきり分かる書体） */
+        .font-shosha-kaisho {
+            font-family: 'Yuji Syuku', 'HGS教科書体', 'HG教科書体', 'Klee One', serif;
+            font-weight: 400;
+        }
+        /* 書写お手本用フォント3：UD明朝体（とめ・はね・はらいが最も正確な教育用フォント） */
         .font-shosha-mincho {
-            font-family: 'Shippori Mincho', serif;
+            font-family: 'BIZ UDPMincho', 'Yu Mincho', 'Hiragino Mincho ProN', serif;
         }
 
         /* 縦書き設定 */
@@ -107,15 +116,29 @@
                 <span class="bg-white text-emerald-700 font-bold px-2.5 py-1 rounded-lg text-sm shadow-sm">小4書写</span>
                 <h1 class="text-lg sm:text-xl font-bold tracking-tight">硬筆ワークシート作成アプリ</h1>
             </div>
-            <div class="flex items-center gap-2">
-                <button onclick="window.print()" class="bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold px-4 py-2 rounded-xl shadow transition flex items-center gap-2 text-sm sm:text-base cursor-pointer">
+            <div class="flex flex-wrap items-center gap-2">
+                <button id="btn-download-pdf" onclick="downloadPDF()" class="bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold px-4 py-2 rounded-xl shadow transition flex items-center gap-2 text-sm sm:text-base cursor-pointer">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span id="pdf-btn-text">PDFで保存 (A4)</span>
+                </button>
+                <button onclick="downloadImage()" class="bg-white/95 hover:bg-white text-emerald-900 font-bold px-3 py-2 rounded-xl shadow transition flex items-center gap-1.5 text-xs sm:text-sm cursor-pointer" title="画像として保存します">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    画像保存
+                </button>
+                <button onclick="tryPrint()" class="bg-emerald-800 hover:bg-emerald-900 text-white font-bold px-3 py-2 rounded-xl border border-emerald-500 transition flex items-center gap-1.5 text-xs sm:text-sm cursor-pointer" title="ブラウザの印刷機能を使います">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                     </svg>
-                    A4で印刷 / PDF保存
+                    印刷
                 </button>
             </div>
         </div>
+        <!-- 案内メッセージバー（印刷ブロック時などに表示） -->
+        <div id="toast-message" class="hidden bg-amber-100 text-amber-950 text-xs font-bold px-4 py-2 text-center border-t border-amber-300"></div>
     </header>
 
     <!-- メインコンテンツ -->
@@ -245,12 +268,14 @@
                 </h2>
 
                 <!-- フォント選択 -->
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-bold text-slate-700">お手本の書体</span>
-                    <div class="flex gap-1.5">
-                        <button id="font-btn-klee" onclick="setFont('klee')" class="px-2.5 py-1 text-xs rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">硬筆手書き風</button>
-                        <button id="font-btn-mincho" onclick="setFont('mincho')" class="px-2.5 py-1 text-xs rounded-lg bg-slate-200 text-slate-700 font-bold cursor-pointer">明朝体</button>
+                <div class="space-y-1.5">
+                    <span class="block text-xs font-bold text-slate-700">お手本の書体（端末に合わせて選択可）</span>
+                    <div class="grid grid-cols-3 gap-1">
+                        <button id="font-btn-kyokasho" onclick="setFont('kyokasho')" class="px-1.5 py-1.5 text-[10px] rounded-lg bg-emerald-600 text-white font-bold cursor-pointer text-center">UD教科書体N-R</button>
+                        <button id="font-btn-mincho" onclick="setFont('mincho')" class="px-2 py-1.5 text-[11px] rounded-lg bg-slate-200 text-slate-700 font-bold cursor-pointer text-center">UD明朝(正確)</button>
+                        <button id="font-btn-kaisho" onclick="setFont('kaisho')" class="px-2 py-1.5 text-[11px] rounded-lg bg-slate-200 text-slate-700 font-bold cursor-pointer text-center">楷書体</button>
                     </div>
+                    <p class="text-[10px] text-slate-500 leading-tight">※「林・校・様」のはらいや止めが崩れる場合は「UD明朝(正確)」または「楷書体」をお試しください。</p>
                 </div>
 
                 <!-- 補助線表示 -->
@@ -299,7 +324,7 @@
 
             <div class="preview-wrapper">
                 <!-- A4用紙本体 -->
-                <div id="worksheet-sheet" class="a4-sheet font-shosha-klee flex flex-col justify-between text-slate-900">
+                <div id="worksheet-sheet" class="a4-sheet font-shosha-kyokasho flex flex-col justify-between text-slate-900">
                     <!-- JavaScriptによってここにワークシート全体が描画されます -->
                 </div>
             </div>
@@ -385,9 +410,9 @@
 
         // アプリの状態管理
         let currentState = {
-            mode: 'structure', // 'structure' | 'sentence' | 'essay'
-            font: 'klee',      // 'klee' | 'mincho'
-            theme: 'dojo'      // 'dojo' | 'quest' | 'simple'
+            mode: 'structure',   // 'structure' | 'sentence' | 'essay'
+            font: 'kyokasho',    // 'kyokasho' | 'mincho'
+            theme: 'dojo'        // 'dojo' | 'quest' | 'simple'
         };
 
         // テーマごとの子ども向け装飾・文言設定
@@ -476,20 +501,22 @@
         function setFont(fontType) {
             currentState.font = fontType;
             const sheet = document.getElementById('worksheet-sheet');
-            const btnKlee = document.getElementById('font-btn-klee');
-            const btnMincho = document.getElementById('font-btn-mincho');
+            const btns = {
+                kyokasho: document.getElementById('font-btn-kyokasho'),
+                mincho: document.getElementById('font-btn-mincho'),
+                kaisho: document.getElementById('font-btn-kaisho')
+            };
 
-            if (fontType === 'klee') {
-                sheet.classList.remove('font-shosha-mincho');
-                sheet.classList.add('font-shosha-klee');
-                btnKlee.className = "px-2.5 py-1 text-xs rounded-lg bg-emerald-600 text-white font-bold cursor-pointer";
-                btnMincho.className = "px-2.5 py-1 text-xs rounded-lg bg-slate-200 text-slate-700 font-bold cursor-pointer";
-            } else {
-                sheet.classList.remove('font-shosha-klee');
-                sheet.classList.add('font-shosha-mincho');
-                btnMincho.className = "px-2.5 py-1 text-xs rounded-lg bg-emerald-600 text-white font-bold cursor-pointer";
-                btnKlee.className = "px-2.5 py-1 text-xs rounded-lg bg-slate-200 text-slate-700 font-bold cursor-pointer";
-            }
+            sheet.classList.remove('font-shosha-kyokasho', 'font-shosha-mincho', 'font-shosha-kaisho');
+            sheet.classList.add(`font-shosha-${fontType}`);
+
+            Object.keys(btns).forEach(key => {
+                if (key === fontType) {
+                    btns[key].className = "px-1.5 py-1.5 text-[10px] rounded-lg bg-emerald-600 text-white font-bold cursor-pointer text-center";
+                } else {
+                    btns[key].className = "px-1.5 py-1.5 text-[10px] rounded-lg bg-slate-200 text-slate-700 font-bold cursor-pointer text-center";
+                }
+            });
         }
 
         // プリセットドロップダウンの更新
@@ -872,6 +899,121 @@
 
             // 全体を結合して出力
             sheet.innerHTML = headerHtml + bodyHtml + footerHtml;
+        }
+
+        // ==========================================
+        // PDF直接ダウンロード・画像保存・印刷機能
+        // ==========================================
+        function showToast(msg) {
+            const toast = document.getElementById('toast-message');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 6000);
+        }
+
+        // ワークシート要素をA4サイズのPDFファイルとして直接ダウンロード
+        async function downloadPDF() {
+            const btn = document.getElementById('btn-download-pdf');
+            const btnText = document.getElementById('pdf-btn-text');
+            const sheet = document.getElementById('worksheet-sheet');
+            const title = (document.getElementById('input-title').value || '書写ワークシート').trim();
+
+            if (!window.html2canvas || !window.jspdf) {
+                showToast('PDF生成機能を読み込み中です。数秒後にもう一度お試しください。');
+                return;
+            }
+
+            try {
+                btn.disabled = true;
+                btnText.textContent = 'PDF作成中...';
+
+                // スクロール位置や縮小の影響を受けないようクローンを作成して撮影
+                const clone = sheet.cloneNode(true);
+                clone.style.position = 'fixed';
+                clone.style.left = '-9999px';
+                clone.style.top = '0';
+                clone.style.width = '210mm';
+                clone.style.minHeight = '297mm';
+                clone.style.margin = '0';
+                clone.style.boxShadow = 'none';
+                document.body.appendChild(clone);
+
+                const canvas = await html2canvas(clone, {
+                    scale: 2, // 高精細印刷用解像度
+                    useCORS: true,
+                    backgroundColor: '#ffffff',
+                    logging: false
+                });
+
+                document.body.removeChild(clone);
+
+                const imgData = canvas.toDataURL('image/png');
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'mm',
+                    format: 'a4'
+                });
+
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+
+                pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, Math.min(pdfHeight, 297));
+                pdf.save(`${title}.pdf`);
+                showToast(`「${title}.pdf」を保存しました！ダウンロードフォルダを確認してください。`);
+            } catch (err) {
+                console.error(err);
+                showToast('PDFの作成に失敗しました。「画像保存」ボタンをお試しください。');
+            } finally {
+                btn.disabled = false;
+                btnText.textContent = 'PDFで保存 (A4)';
+            }
+        }
+
+        // 画像（PNG）として直接ダウンロード
+        async function downloadImage() {
+            const sheet = document.getElementById('worksheet-sheet');
+            const title = (document.getElementById('input-title').value || '書写ワークシート').trim();
+
+            try {
+                showToast('画像を作成しています...');
+                const clone = sheet.cloneNode(true);
+                clone.style.position = 'fixed';
+                clone.style.left = '-9999px';
+                clone.style.top = '0';
+                clone.style.width = '210mm';
+                clone.style.minHeight = '297mm';
+                clone.style.boxShadow = 'none';
+                document.body.appendChild(clone);
+
+                const canvas = await html2canvas(clone, {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#ffffff'
+                });
+                document.body.removeChild(clone);
+
+                const link = document.createElement('a');
+                link.download = `${title}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                showToast(`「${title}.png」を保存しました！`);
+            } catch (err) {
+                console.error(err);
+                showToast('画像の保存に失敗しました。');
+            }
+        }
+
+        // 印刷ダイアログ呼び出し（iFrame制限がある場合は案内を表示）
+        function tryPrint() {
+            try {
+                window.print();
+                showToast('印刷画面が開かない場合は、左の「PDFで保存 (A4)」ボタンからダウンロードして印刷してください。');
+            } catch (e) {
+                showToast('この画面では直接印刷が制限されています。「PDFで保存 (A4)」から保存して印刷してください。');
+            }
         }
     </script>
 </body>
